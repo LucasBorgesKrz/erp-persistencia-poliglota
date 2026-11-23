@@ -1,0 +1,71 @@
+# =====================================================================
+# CONTEXTO DE VENDAS  |  SGBD: Redis (NoSQL - Chave-Valor / Cache)
+# Foco: baixa latência e expiração automática (TTL) da sessão do carrinho
+# Execução (o redis-cli não aceita comentários, então eles são filtrados):
+#   grep -v '^#' vendas/carrinho.redis | grep -v '^\s*$' | redis-cli
+#
+# Convenção de chaves:
+#   sessao:{sessionId}         -> HASH  com dados da sessão do usuário
+#   carrinho:{sessionId}       -> HASH  sku -> quantidade
+#   carrinho:{sessionId}:precos-> HASH  sku -> preço unitário no momento da adição
+# TTL: 30 minutos (1800 s) de inatividade; renovado a cada interação.
+# =====================================================================
+
+# Limpa execuções anteriores (somente para demonstração)
+DEL sessao:abc123 carrinho:abc123 carrinho:abc123:precos
+
+# ---------- 1. Criar a sessão do usuário ----------
+HSET sessao:abc123 cliente_id 2 nome "Bruno Lima" canal "web" criada_em "2026-11-23T20:00:00-03:00"
+EXPIRE sessao:abc123 1800
+
+# ---------- 2. Adicionar itens ao carrinho ----------
+HSET carrinho:abc123 CEL-XPRO-128 1
+HSET carrinho:abc123:precos CEL-XPRO-128 2499.90
+
+HSET carrinho:abc123 CAPA-XPRO-TR 2
+HSET carrinho:abc123:precos CAPA-XPRO-TR 39.90
+
+EXPIRE carrinho:abc123 1800
+EXPIRE carrinho:abc123:precos 1800
+
+# ---------- 3. Alterar quantidade (operação atômica, sem ler-e-gravar) ----------
+HINCRBY carrinho:abc123 CAPA-XPRO-TR 1
+
+# ---------- 4. Remover um item ----------
+HSET carrinho:abc123 CAM-BAS-AZ-M 1
+HSET carrinho:abc123:precos CAM-BAS-AZ-M 89.90
+HDEL carrinho:abc123 CAM-BAS-AZ-M
+HDEL carrinho:abc123:precos CAM-BAS-AZ-M
+
+# ---------- 5. Recuperar a sessão e o carrinho ----------
+HGETALL sessao:abc123
+HGETALL carrinho:abc123
+HGETALL carrinho:abc123:precos
+HLEN carrinho:abc123
+
+# ---------- 6. Conferir o tempo restante da sessão ----------
+TTL sessao:abc123
+TTL carrinho:abc123
+
+# ---------- 7. Usuário interagiu de novo: renova o TTL (sliding expiration) ----------
+EXPIRE sessao:abc123 1800
+EXPIRE carrinho:abc123 1800
+EXPIRE carrinho:abc123:precos 1800
+
+# ---------- 8. Checkout: publica o evento e apaga o carrinho de forma atômica ----------
+# Em produção isto viria da aplicação, com os dados lidos no passo 5.
+# O XADD grava o evento em um Redis Stream (fila durável) consumido por Estoque e Financeiro.
+MULTI
+XADD eventos:vendas * tipo VendaFinalizada pedido_id PED-1002 cliente_id 2 itens "[{\"sku\":\"CEL-XPRO-128\",\"qtd\":1,\"preco\":2499.90},{\"sku\":\"CAPA-XPRO-TR\",\"qtd\":3,\"preco\":39.90}]" valor_total 2619.60
+DEL carrinho:abc123 carrinho:abc123:precos
+EXEC
+
+# Carrinho já não existe; o evento está no stream
+EXISTS carrinho:abc123
+XLEN eventos:vendas
+XRANGE eventos:vendas - + COUNT 1
+
+# ---------- 9. Demonstração de expiração automática ----------
+SET carrinho:demo-ttl "carrinho abandonado" EX 2
+TTL carrinho:demo-ttl
+# (após 2 segundos, GET carrinho:demo-ttl retorna (nil))
