@@ -1,4 +1,4 @@
-# ERP com Persistência Poliglota — Vendas, Estoque e Financeiro
+# ERP com Persistência Poliglota: Vendas, Estoque e Financeiro
 
 Projeto da disciplina de **Arquitetura de Software** (CEUMA): análise de um ERP de varejo (loja de eletrônicos e vestuário com venda online) dividido em **contextos delimitados** (*Bounded Contexts*, do Domain-Driven Design), com a escolha e a justificativa de um SGBD diferente para cada contexto e os scripts que comprovam a viabilidade técnica de cada escolha.
 
@@ -22,7 +22,7 @@ Projeto da disciplina de **Arquitetura de Software** (CEUMA): análise de um ERP
 
 ---
 
-## Parte 1 — Desenho da Arquitetura e Contextos
+## Parte 1: Desenho da Arquitetura e Contextos
 
 ### Visão geral
 
@@ -100,9 +100,9 @@ Cada contexto é **dono dos próprios dados**: nenhum serviço lê diretamente o
 
 ---
 
-## Parte 2 — Mini Projeto (Modelagem e Scripts)
+## Parte 2: Mini Projeto (Modelagem e Scripts)
 
-### Financeiro — [`financeiro/01_faturas.sql`](financeiro/01_faturas.sql)
+### Financeiro: [`financeiro/01_faturas.sql`](financeiro/01_faturas.sql)
 
 Cria a tabela `faturas` com restrições (`CHECK`, `UNIQUE`, `NOT NULL`), insere 2 faturas dentro de um `BEGIN ... COMMIT` e calcula o total faturado com `SUM`.
 
@@ -119,7 +119,7 @@ Resultado:
         2589.80
 ```
 
-### Estoque — [`estoque/produtos.js`](estoque/produtos.js)
+### Estoque: [`estoque/produtos.js`](estoque/produtos.js)
 
 Cria a coleção `produtos` com validação apenas dos campos comuns e insere um **celular** (tela, câmeras, bateria, conectividade...), uma **camiseta** (cor, tamanho, tecido) e uma **capinha** (cor, compatibilidade). Depois executa consultas que provam o modelo: filtro em campo aninhado, `$exists` em atributo que só algumas categorias têm, baixa de estoque atômica e agregação de valor em estoque por categoria.
 
@@ -127,7 +127,7 @@ Cria a coleção `produtos` com validação apenas dos campos comuns e insere um
 mongosh "mongodb://localhost:27017" estoque/produtos.js
 ```
 
-### Vendas — [`vendas/carrinho.redis`](vendas/carrinho.redis)
+### Vendas: [`vendas/carrinho.redis`](vendas/carrinho.redis)
 
 Cria a sessão, adiciona/altera/remove itens do carrinho, recupera tudo com `HGETALL`, mostra o `TTL`, renova a expiração a cada interação (*sliding expiration*) e, no checkout, publica o evento `VendaFinalizada` e apaga o carrinho em um único `MULTI/EXEC`.
 
@@ -147,7 +147,7 @@ GET carrinho:demo-ttl     -> (nil) após 2 s (expirou sozinho)
 
 ---
 
-## Parte 3 — Tarefa de Casa (Desafio)
+## Parte 3: Tarefa de Casa (Desafio)
 
 ### Integração assíncrona entre os contextos
 
@@ -198,7 +198,7 @@ sequenceDiagram
 - **Transactional Outbox:** para não perder um evento se o serviço cair entre "gravar no banco" e "publicar no broker", o evento é gravado numa tabela/coleção `outbox` na **mesma transação** dos dados e um processo separado o publica.
 - **Retentativas e *dead-letter queue*:** mensagens que falham repetidamente vão para uma fila separada, para análise sem travar o fluxo.
 
-### Bônus — [`financeiro/02_bonus_transacao_saldo.sql`](financeiro/02_bonus_transacao_saldo.sql)
+### Bônus: [`financeiro/02_bonus_transacao_saldo.sql`](financeiro/02_bonus_transacao_saldo.sql)
 
 Transação que **falha se o saldo do cliente for insuficiente**. O script cria `contas` e `movimentacoes` e uma *procedure* `pagar_fatura` que:
 
@@ -233,7 +233,7 @@ ROLLBACK
 
 ---
 
-## Parte 4 — Reflexão
+## Parte 4: Reflexão
 
 ### O que é *Polyglot Persistence* e por que grandes sistemas não usam um único banco?
 
