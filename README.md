@@ -83,7 +83,7 @@ Cada contexto é **dono dos próprios dados**: nenhum serviço lê diretamente o
 - **Consultas em campos aninhados e índices.** É possível filtrar por `especificacoes.bateria_mah >= 4500` e criar índices nesses campos.
 - **Operações atômicas no documento.** A baixa de estoque com `updateOne({sku, "estoque.quantidade": {$gte: n}}, {$inc: ...})` é atômica e nunca deixa o estoque negativo, que é a consistência que esse contexto precisa.
 - **Escala horizontal** (*sharding*) para catálogos com milhões de SKUs.
-- O esquema não fica "solto": um `$jsonSchema` valida os **campos comuns** (`sku`, `nome`, `preco`, `estoque`), e só `especificacoes` é livre.
+- O esquema não fica "solto": um `$jsonSchema` valida os **campos comuns** (`sku`, `nome`, `categoria`, `preco`, `estoque`), e só `especificacoes` é livre.
 
 **Entidades:** `Produto (sku, nome, categoria, preco, estoque{quantidade, deposito, localizacao}, especificacoes{...variável...}, tags)`.
 
@@ -142,7 +142,6 @@ Trecho do resultado:
 HGETALL carrinho:abc123   -> CEL-XPRO-128 1  CAPA-XPRO-TR 3
 TTL sessao:abc123         -> 1800
 EXISTS carrinho:abc123    -> 0   (apagado após o checkout)
-GET carrinho:demo-ttl     -> (nil) após 2 s (expirou sozinho)
 ```
 
 ---
@@ -188,7 +187,7 @@ sequenceDiagram
 
 1. **Vendas (Redis):** ao clicar em "Finalizar compra", o serviço lê o carrinho, monta o pedido e publica o evento `VendaFinalizada` com `pedido_id`, `cliente_id`, itens (`sku`, `qtd`, `preço`) e `valor_total`. Em seguida apaga o carrinho. O cliente recebe a resposta na hora, sem esperar Estoque e Financeiro.
 2. **Estoque (MongoDB):** um consumidor recebe o evento e, para cada item, executa a baixa atômica `updateOne({sku, "estoque.quantidade": {$gte: qtd}}, {$inc: {"estoque.quantidade": -qtd}})`. Se `modifiedCount = 0`, não havia estoque e ele publica `EstoqueInsuficiente`. Caso contrário publica `EstoqueBaixado`.
-3. **Financeiro (PostgreSQL):** outro consumidor recebe o mesmo evento e, dentro de uma transação, insere a `fatura` e debita o cliente (`pagar_fatura`). Se o saldo não bastar, a transação faz `ROLLBACK` e o serviço publica `PagamentoRecusado`. Se der certo, `COMMIT` e `PagamentoConfirmado`.
+3. **Financeiro (PostgreSQL):** outro consumidor recebe o mesmo evento e, dentro de uma transação, insere a `fatura` e debita o cliente (`pagar_fatura`). O Financeiro também assina `EstoqueInsuficiente`, para cancelar a fatura quando faltar estoque. Se o saldo não bastar, a transação faz `ROLLBACK` e o serviço publica `PagamentoRecusado`. Se der certo, `COMMIT` e `PagamentoConfirmado`.
 4. **Compensação (Saga):** como não existe transação ACID entre três bancos diferentes, as falhas são tratadas com **ações compensatórias**: se o pagamento for recusado, o Estoque devolve a quantidade (`$inc` positivo) e Vendas avisa o cliente. Se faltar estoque, o Financeiro cancela/estorna a fatura.
 
 **Cuidados para funcionar em produção:**
@@ -279,7 +278,7 @@ mongosh "mongodb://localhost:27017" estoque/produtos.js
 grep -v '^#' vendas/carrinho.redis | grep -v '^\s*$' | redis-cli
 ```
 
-Alternativa com Docker (sem instalar nada):
+Alternativa com Docker para subir os três bancos (os clientes podem ser usados de dentro dos contêineres, por exemplo `docker exec -i pg psql -U postgres`):
 
 ```bash
 docker run -d --name pg    -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16

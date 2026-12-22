@@ -10,7 +10,7 @@ CREATE TABLE faturas (
     id              SERIAL          PRIMARY KEY,
     numero          VARCHAR(20)     NOT NULL UNIQUE,
     cliente_id      INTEGER         NOT NULL,
-    pedido_id       VARCHAR(40)     NOT NULL,          -- id do pedido vindo do contexto de Vendas
+    pedido_id       VARCHAR(40)     NOT NULL UNIQUE,          -- id do pedido vindo do contexto de Vendas
     valor_total     NUMERIC(12,2)   NOT NULL CHECK (valor_total > 0),
     status          VARCHAR(15)     NOT NULL DEFAULT 'EMITIDA'
                     CHECK (status IN ('EMITIDA', 'PAGA', 'CANCELADA')),
@@ -25,7 +25,7 @@ INSERT INTO faturas (numero, cliente_id, pedido_id, valor_total, status, data_ve
 VALUES ('FAT-2026-0001', 1, 'PED-1001', 2499.90, 'PAGA',    '2026-12-10');
 
 INSERT INTO faturas (numero, cliente_id, pedido_id, valor_total, status, data_vencimento)
-VALUES ('FAT-2026-0002', 2, 'PED-1002',   89.90, 'EMITIDA', '2026-12-15');
+VALUES ('FAT-2026-0002', 2, 'PED-1003',   89.90, 'EMITIDA', '2026-12-15');
 
 COMMIT;
 
